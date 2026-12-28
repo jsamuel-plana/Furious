@@ -1,5 +1,7 @@
 #include "future.h"
 
+#include <stdlib.h>
+
 /* every task is a function so we create
  * a definition for a function pointer which
  * apparently returns a void pointer and takes
@@ -44,9 +46,9 @@ static void* worker_loop(void* arg) {
 	Threadpool* pool = (Threadpool*) arg;
 	while (true) {
 		pthread_mutex_lock(&pool->mtx);
-		while (!pool->stop && pool->head == NULL)
+		while (!pool->stop && pool->task_start == NULL)
 			pthread_cond_wait(&pool->cv, &pool->mtx);
-		if (pool->stop && pool->head == NULL){
+		if (pool->stop && pool->task_start == NULL){
 			pthread_mutex_unlock(&pool->mtx);
 			return NULL;
 		}
@@ -55,7 +57,7 @@ static void* worker_loop(void* arg) {
 		if (pool->task_start == NULL)
 			pool->task_end = NULL;
 		pthread_mutex_unlock(&pool->mtx);
-		void* res = task->func(task->arg);
+		void* res = task->func(task->args);
 		if (task->future)
 			future_set(task->future, res);
 		free(task);

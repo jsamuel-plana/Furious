@@ -1,29 +1,10 @@
+#include "future.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <pthread.h>
 #include <curl/curl.h>
-#include <stdbool.h>
-
-/* here i'm creating an abstraction for a 
- * Future type, futures are data structures
- * that would return a result at a later time
- * it promises to return a value when ready
- *
- * (i)   promised resulting value
- * (ii)  ready or pending state
- * (iii) mutexes and cvs for synchronisation
- *
- * those are the building blocks for a future
- * object used in multithreaded programming
- */
-typedef struct {
-	void* result;
-	bool ready;
-	pthread_mutex_t mtx;
-	pthread_cond_t cv;
-} Future;
 
 Future* future_create(void) {
 	Future* f = malloc(sizeof(Future));
@@ -57,7 +38,7 @@ void* future_get(Future* f){
 	while(!f->ready)
 		pthread_cond_wait(&f->cv, &f->mtx);
 	void* result = f->result;
-	pthread_mutex_unlock(&f->tmx);
+	pthread_mutex_unlock(&f->mtx);
 	return result;
 }
 
