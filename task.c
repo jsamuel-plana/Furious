@@ -1,8 +1,4 @@
 #include "future.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <string.h>
 
 /* every task is a function so we create
  * a definition for a function pointer which
@@ -27,3 +23,59 @@ typedef struct TaskN {
 	struct TaskN* next;
 } TaskN;
 
+/* a threadpool struct datastructure that would
+ * hold the details of our pool initialisation
+ * including the workers, number of threads, the
+ * start and end of each task node denoted TaskN
+ * and the process synchronisation primitives
+ */
+
+typedef struct Threadpool {
+	pthread_t* workers;
+	int number_of_threads;
+	TaskN* task_start;
+	TaskN* task_end;
+	pthread_mutex_t mtx;
+	pthread_cond_t cv;
+	bool stop;
+} Threadpool;
+
+static void* worker_loop(void* arg) {
+	Threadpool* pool = (Threadpool*) arg;
+	while (true) {
+		pthread_mutex_lock(&pool->mtx);
+		while (!pool->stop && pool->head == NULL)
+			pthread_cond_wait(&pool->cv, &pool->mtx);
+		if (pool->stop && pool->head == NULL){
+			pthread_mutex_unlock(&pool->mtx);
+			return NULL;
+		}
+		TaskN* task = pool->task_start;
+		pool->task_start = task->next;
+		if (pool->task_start == NULL)
+			pool->task_end = NULL;
+		pthread_mutex_unlock(&pool->mtx);
+		void* res = task->func(task->arg);
+		if (task->future)
+			future_set(task->future, res);
+		free(task);
+	}
+	return NULL;
+}
+
+Threadpool* threadpool_create(int num_threads){
+	Threadpool* pool = malloc(sizeof(Threadpool));
+	if (!pool) return NULL;
+
+	pool->number_of_threads = num_threads;
+	pool->workers = malloc(sizeof(pthread_t) * num_threads);
+	pool->task_start = NULL;
+	pool->task_end = NULL;
+	pool->stop = false;
+	pthread_mutex_init(&pool->mtx, NULL);
+	pthread_cond_init(&pool->cv, NULL);
+
+	for(int i = 0; i < num_threads; i++)
+		pthread_create(&pool->workers[i], NULL, worker_loop, pool);
+	return pool;
+}
