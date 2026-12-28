@@ -81,3 +81,20 @@ Threadpool* threadpool_create(int num_threads){
 		pthread_create(&pool->workers[i], NULL, worker_loop, pool);
 	return pool;
 }
+
+void threadpool_destroy(Threadpool* pool){
+	if (!pool) return;
+
+	pthread_mutex_lock(&pool->mtx);
+	pool->stop = true;
+	pthread_cond_broadcast(&pool->cv);
+	pthread_mutex_unlock(&pool->mtx);
+
+	for (int i = 0; i < pool->num_threads; i++)
+		pthread_join(pool->workers[i], NULL);
+
+	pthread_mutex_destroy(&pool->mtx);
+	pthread_cond_destroy(&pool->cv);
+	free(pool->workers);
+	free(pool);
+}
